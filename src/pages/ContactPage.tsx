@@ -1,6 +1,6 @@
 import React, { useState, useEffect } from 'react';
 import { useSearchParams } from 'react-router-dom';
-import { AlertCircle, Check, Copy, Mail, Send } from 'lucide-react';
+import { AlertCircle, CheckCircle2, Loader2, Send } from 'lucide-react';
 import { useSEO } from '../utils/seo';
 import { PageHero } from '../components/PageHero';
 
@@ -44,6 +44,9 @@ const industries = [
   'Other',
 ];
 
+const WEB3FORMS_KEY =
+  import.meta.env.VITE_WEB3FORMS_ACCESS_KEY || '88d1c242-6ed3-47f3-9bf6-f597c4691e2d';
+
 export const ContactPage: React.FC = () => {
   useSEO({
     title: 'Contact Us — Request a Demo or Support | SambhashAI',
@@ -55,8 +58,9 @@ export const ContactPage: React.FC = () => {
   const [searchParams] = useSearchParams();
   const [form, setForm] = useState<FormState>(initialForm);
   const [errors, setErrors] = useState<Partial<Record<keyof FormState, string>>>({});
-  const [preparedEnquiry, setPreparedEnquiry] = useState<string | null>(null);
-  const [copied, setCopied] = useState(false);
+  const [isSubmitting, setIsSubmitting] = useState(false);
+  const [submitSuccess, setSubmitSuccess] = useState(false);
+  const [submitError, setSubmitError] = useState<string | null>(null);
 
   useEffect(() => {
     if (searchParams.get('type') === 'demo') {
@@ -86,32 +90,53 @@ export const ContactPage: React.FC = () => {
     return Object.keys(nextErrors).length === 0;
   };
 
-  const handleSubmit = (e: React.FormEvent) => {
+  const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
+    setSubmitSuccess(false);
+    setSubmitError(null);
+
     if (!validate()) return;
 
-    const formatted = [
-      `Enquiry Type: ${form.enquiryType}`,
-      `Full Name: ${form.fullName.trim()}`,
-      `Business Email: ${form.businessEmail.trim()}`,
-      `Phone Number: ${form.phoneNumber.trim()}`,
-      `Company Name: ${form.companyName.trim()}`,
-      `Industry: ${form.industry}`,
-      `Message:\n${form.message.trim()}`,
-    ].join('\n');
-
-    setPreparedEnquiry(formatted);
-    setCopied(false);
-  };
-
-  const handleCopy = async () => {
-    if (!preparedEnquiry) return;
+    setIsSubmitting(true);
     try {
-      await navigator.clipboard.writeText(preparedEnquiry);
-      setCopied(true);
-      setTimeout(() => setCopied(false), 2500);
-    } catch {
-      setCopied(false);
+      const response = await fetch('https://api.web3forms.com/submit', {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+          Accept: 'application/json',
+        },
+        body: JSON.stringify({
+          access_key: WEB3FORMS_KEY,
+          subject: `SambhashAI Enquiry: ${form.enquiryType} — ${form.companyName.trim()}`,
+          from_name: 'SambhashAI Website',
+          name: form.fullName.trim(),
+          email: form.businessEmail.trim(),
+          phone: form.phoneNumber.trim(),
+          company: form.companyName.trim(),
+          industry: form.industry,
+          enquiry_type: form.enquiryType,
+          message: form.message.trim(),
+          botcheck: false,
+        }),
+      });
+
+      const data = (await response.json()) as { success?: boolean; message?: string };
+
+      if (!response.ok || !data.success) {
+        throw new Error(data.message || 'Unable to submit your enquiry right now. Please try again.');
+      }
+
+      setSubmitSuccess(true);
+      setForm(initialForm);
+      setErrors({});
+    } catch (err) {
+      setSubmitError(
+        err instanceof Error
+          ? err.message
+          : 'Network error while sending your enquiry. Please try again.'
+      );
+    } finally {
+      setIsSubmitting(false);
     }
   };
 
@@ -120,6 +145,8 @@ export const ContactPage: React.FC = () => {
     if (errors[field]) {
       setErrors((prev) => ({ ...prev, [field]: undefined }));
     }
+    if (submitSuccess) setSubmitSuccess(false);
+    if (submitError) setSubmitError(null);
   };
 
   return (
@@ -147,7 +174,8 @@ export const ContactPage: React.FC = () => {
                     value={form.fullName}
                     onChange={(e) => updateField('fullName', e.target.value)}
                     placeholder="Your full name"
-                    className="mt-1.5 w-full rounded-lg border border-slate-300 px-3.5 py-2.5 text-sm text-navy-900 focus:border-brand-500 focus:outline-none focus:ring-2 focus:ring-brand-500/20"
+                    disabled={isSubmitting}
+                    className="mt-1.5 w-full rounded-lg border border-slate-300 px-3.5 py-2.5 text-sm text-navy-900 focus:border-brand-500 focus:outline-none focus:ring-2 focus:ring-brand-500/20 disabled:bg-slate-50"
                   />
                   {errors.fullName && <p className="mt-1 text-xs text-rose-600">{errors.fullName}</p>}
                 </div>
@@ -162,7 +190,8 @@ export const ContactPage: React.FC = () => {
                     value={form.businessEmail}
                     onChange={(e) => updateField('businessEmail', e.target.value)}
                     placeholder="you@company.com"
-                    className="mt-1.5 w-full rounded-lg border border-slate-300 px-3.5 py-2.5 text-sm text-navy-900 focus:border-brand-500 focus:outline-none focus:ring-2 focus:ring-brand-500/20"
+                    disabled={isSubmitting}
+                    className="mt-1.5 w-full rounded-lg border border-slate-300 px-3.5 py-2.5 text-sm text-navy-900 focus:border-brand-500 focus:outline-none focus:ring-2 focus:ring-brand-500/20 disabled:bg-slate-50"
                   />
                   {errors.businessEmail && <p className="mt-1 text-xs text-rose-600">{errors.businessEmail}</p>}
                 </div>
@@ -177,7 +206,8 @@ export const ContactPage: React.FC = () => {
                     value={form.phoneNumber}
                     onChange={(e) => updateField('phoneNumber', e.target.value)}
                     placeholder="+91 98XXXXXXXX"
-                    className="mt-1.5 w-full rounded-lg border border-slate-300 px-3.5 py-2.5 text-sm text-navy-900 focus:border-brand-500 focus:outline-none focus:ring-2 focus:ring-brand-500/20"
+                    disabled={isSubmitting}
+                    className="mt-1.5 w-full rounded-lg border border-slate-300 px-3.5 py-2.5 text-sm text-navy-900 focus:border-brand-500 focus:outline-none focus:ring-2 focus:ring-brand-500/20 disabled:bg-slate-50"
                   />
                   {errors.phoneNumber && <p className="mt-1 text-xs text-rose-600">{errors.phoneNumber}</p>}
                 </div>
@@ -192,7 +222,8 @@ export const ContactPage: React.FC = () => {
                     value={form.companyName}
                     onChange={(e) => updateField('companyName', e.target.value)}
                     placeholder="Organization name"
-                    className="mt-1.5 w-full rounded-lg border border-slate-300 px-3.5 py-2.5 text-sm text-navy-900 focus:border-brand-500 focus:outline-none focus:ring-2 focus:ring-brand-500/20"
+                    disabled={isSubmitting}
+                    className="mt-1.5 w-full rounded-lg border border-slate-300 px-3.5 py-2.5 text-sm text-navy-900 focus:border-brand-500 focus:outline-none focus:ring-2 focus:ring-brand-500/20 disabled:bg-slate-50"
                   />
                   {errors.companyName && <p className="mt-1 text-xs text-rose-600">{errors.companyName}</p>}
                 </div>
@@ -205,7 +236,8 @@ export const ContactPage: React.FC = () => {
                     id="industry"
                     value={form.industry}
                     onChange={(e) => updateField('industry', e.target.value)}
-                    className="mt-1.5 w-full rounded-lg border border-slate-300 bg-white px-3.5 py-2.5 text-sm text-navy-900 focus:border-brand-500 focus:outline-none focus:ring-2 focus:ring-brand-500/20"
+                    disabled={isSubmitting}
+                    className="mt-1.5 w-full rounded-lg border border-slate-300 bg-white px-3.5 py-2.5 text-sm text-navy-900 focus:border-brand-500 focus:outline-none focus:ring-2 focus:ring-brand-500/20 disabled:bg-slate-50"
                   >
                     {industries.map((ind) => (
                       <option key={ind} value={ind}>
@@ -223,7 +255,8 @@ export const ContactPage: React.FC = () => {
                     id="enquiryType"
                     value={form.enquiryType}
                     onChange={(e) => updateField('enquiryType', e.target.value)}
-                    className="mt-1.5 w-full rounded-lg border border-slate-300 bg-white px-3.5 py-2.5 text-sm text-navy-900 focus:border-brand-500 focus:outline-none focus:ring-2 focus:ring-brand-500/20"
+                    disabled={isSubmitting}
+                    className="mt-1.5 w-full rounded-lg border border-slate-300 bg-white px-3.5 py-2.5 text-sm text-navy-900 focus:border-brand-500 focus:outline-none focus:ring-2 focus:ring-brand-500/20 disabled:bg-slate-50"
                   >
                     {enquiryTypes.map((type) => (
                       <option key={type} value={type}>
@@ -244,41 +277,50 @@ export const ContactPage: React.FC = () => {
                   value={form.message}
                   onChange={(e) => updateField('message', e.target.value)}
                   placeholder="Tell us about your business calling workflow or enquiry..."
-                  className="mt-1.5 w-full rounded-lg border border-slate-300 px-3.5 py-2.5 text-sm text-navy-900 focus:border-brand-500 focus:outline-none focus:ring-2 focus:ring-brand-500/20"
+                  disabled={isSubmitting}
+                  className="mt-1.5 w-full rounded-lg border border-slate-300 px-3.5 py-2.5 text-sm text-navy-900 focus:border-brand-500 focus:outline-none focus:ring-2 focus:ring-brand-500/20 disabled:bg-slate-50"
                 />
                 {errors.message && <p className="mt-1 text-xs text-rose-600">{errors.message}</p>}
               </div>
 
               <div className="pt-2">
-                <button type="submit" className="btn-primary w-full sm:w-auto px-6 py-3">
-                  <Send className="h-4 w-4" />
-                  Prepare Enquiry
+                <button
+                  type="submit"
+                  disabled={isSubmitting}
+                  className="btn-primary w-full sm:w-auto px-6 py-3"
+                >
+                  {isSubmitting ? (
+                    <>
+                      <Loader2 className="h-4 w-4 animate-spin" />
+                      Sending Enquiry...
+                    </>
+                  ) : (
+                    <>
+                      <Send className="h-4 w-4" />
+                      Submit Enquiry
+                    </>
+                  )}
                 </button>
               </div>
 
-              {preparedEnquiry && (
-                <div className="rounded-xl border border-amber-200 bg-amber-50/70 p-4 space-y-3">
-                  <div className="flex items-start gap-2.5">
-                    <AlertCircle className="h-5 w-5 shrink-0 text-amber-600 mt-0.5" />
-                    <div className="text-xs leading-relaxed text-amber-900">
-                      <span className="font-semibold">Live form backend not yet connected:</span> Your enquiry has been validated and formatted below. Please copy it or open your email client to send it to the SambhashAI team once the official contact email is configured.
-                    </div>
+              {submitSuccess && (
+                <div className="flex items-start gap-2.5 rounded-xl border border-emerald-200 bg-emerald-50 p-4 text-sm text-emerald-900">
+                  <CheckCircle2 className="h-5 w-5 shrink-0 text-emerald-600 mt-0.5" />
+                  <div>
+                    <div className="font-semibold">Enquiry received</div>
+                    <p className="mt-0.5 text-xs leading-relaxed text-emerald-800">
+                      Thank you for contacting SambhashAI. Our team has received your details and will get back to you shortly.
+                    </p>
                   </div>
-                  <pre className="overflow-x-auto rounded-lg border border-amber-200/80 bg-white p-3 text-xs text-slate-700 whitespace-pre-wrap">
-                    {preparedEnquiry}
-                  </pre>
-                  <div className="flex flex-wrap gap-2">
-                    <button type="button" onClick={handleCopy} className="btn-secondary py-2 px-4 text-xs">
-                      {copied ? <Check className="h-3.5 w-3.5 text-emerald-600" /> : <Copy className="h-3.5 w-3.5" />}
-                      {copied ? 'Copied' : 'Copy Enquiry'}
-                    </button>
-                    <a
-                      href={`mailto:?subject=${encodeURIComponent(`SambhashAI Enquiry: ${form.enquiryType}`)}&body=${encodeURIComponent(preparedEnquiry)}`}
-                      className="btn-primary py-2 px-4 text-xs"
-                    >
-                      <Mail className="h-3.5 w-3.5" />
-                      Open in Email Client
-                    </a>
+                </div>
+              )}
+
+              {submitError && (
+                <div className="flex items-start gap-2.5 rounded-xl border border-rose-200 bg-rose-50 p-4 text-sm text-rose-900">
+                  <AlertCircle className="h-5 w-5 shrink-0 text-rose-600 mt-0.5" />
+                  <div>
+                    <div className="font-semibold">Submission failed</div>
+                    <p className="mt-0.5 text-xs leading-relaxed text-rose-800">{submitError}</p>
                   </div>
                 </div>
               )}
